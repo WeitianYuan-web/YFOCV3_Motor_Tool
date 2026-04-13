@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/charttypes.ts","./src/logstore.ts","./src/main.tsx","./src/vite-env.d.ts","./src/components/eventlog.tsx","./src/components/monitorlinechart.tsx","./src/components/monitorpanel.tsx","./src/protocol/bxiframe.ts","./src/protocol/bxilink.ts","./src/protocol/regcodec.ts","./src/protocol/registers.ts"],"version":"5.7.3"}
