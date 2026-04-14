@@ -26,7 +26,22 @@
 #define COMM_MIRROR_TO_RTT 0
 #endif
 
+
 /** @brief 协议版本（与 host_pc 一致）；0x02 起含 FOC 寄存器命令 */
 #define COMM_PROTO_VER 0x02U
+
+/**
+ * @brief 单次 2kHz tick 内最多处理 UART 字节数（限制 ISR 占用，降低抖动峰值）
+ */
+#ifndef COMM_TICK_UART_BUDGET
+#define COMM_TICK_UART_BUDGET 192U
+#endif
+
+/**
+ * @brief 单次 2kHz tick 内最多处理 RTT 字节数
+ */
+#ifndef COMM_TICK_RTT_BUDGET
+#define COMM_TICK_RTT_BUDGET 64U
+#endif
 
 #endif /* COMM_CONFIG_H */

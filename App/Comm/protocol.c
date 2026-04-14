@@ -10,6 +10,7 @@
 #include "stm32g4xx_hal.h"
 
 #ifdef BOOTLOADER_BUILD
+#include "boot_iap_request.h"
 #include "boot_layout.h"
 #include "stm32g4xx_hal_flash.h"
 #include "stm32g4xx_hal_flash_ex.h"
@@ -35,6 +36,31 @@ typedef struct {
 
 static bl_wr_t s_bl_wr;
 static volatile uint8_t s_bl_iap_session;
+static uint8_t s_bl_flash_open;
+
+static HAL_StatusTypeDef bl_flash_open(void)
+{
+  if (s_bl_flash_open != 0U) {
+    return HAL_OK;
+  }
+  if (HAL_FLASH_Unlock() != HAL_OK) {
+    return HAL_ERROR;
+  }
+  s_bl_flash_open = 1U;
+  return HAL_OK;
+}
+
+static HAL_StatusTypeDef bl_flash_close(void)
+{
+  if (s_bl_flash_open == 0U) {
+    return HAL_OK;
+  }
+  if (HAL_FLASH_Lock() != HAL_OK) {
+    return HAL_ERROR;
+  }
+  s_bl_flash_open = 0U;
+  return HAL_OK;
+}
 
 static void bl_wr_reset(void)
 {
@@ -49,13 +75,10 @@ static HAL_StatusTypeDef bl_wr_push(const uint8_t *data, uint32_t len)
     if (s_bl_wr.n == 8U) {
       uint64_t dw;
       (void)memcpy(&dw, s_bl_wr.buf, sizeof(dw));
-      if (HAL_FLASH_Unlock() != HAL_OK) {
+      if (bl_flash_open() != HAL_OK) {
         return HAL_ERROR;
       }
       HAL_StatusTypeDef st = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, s_bl_wr.addr, dw);
-      if (HAL_FLASH_Lock() != HAL_OK) {
-        return HAL_ERROR;
-      }
       if (st != HAL_OK) {
         return st;
       }
@@ -76,13 +99,10 @@ static HAL_StatusTypeDef bl_wr_flush_ff(void)
   }
   uint64_t dw;
   (void)memcpy(&dw, s_bl_wr.buf, sizeof(dw));
-  if (HAL_FLASH_Unlock() != HAL_OK) {
+  if (bl_flash_open() != HAL_OK) {
     return HAL_ERROR;
   }
   HAL_StatusTypeDef st = HAL_FLASH_Program(FLASH_TYPEPROGRAM_DOUBLEWORD, s_bl_wr.addr, dw);
-  if (HAL_FLASH_Lock() != HAL_OK) {
-    return HAL_ERROR;
-  }
   if (st != HAL_OK) {
     return st;
   }
@@ -99,13 +119,10 @@ static HAL_StatusTypeDef bl_erase_app(void)
   erase_init.Banks = FLASH_BANK_1;
   erase_init.Page = (uint32_t)((APP_START_ADDRESS - FLASH_BASE) / FLASH_PAGE_SIZE);
   erase_init.NbPages = (uint32_t)(APP_FLASH_SIZE / FLASH_PAGE_SIZE);
-  if (HAL_FLASH_Unlock() != HAL_OK) {
+  if (bl_flash_open() != HAL_OK) {
     return HAL_ERROR;
   }
   HAL_StatusTypeDef st = HAL_FLASHEx_Erase(&erase_init, &page_error);
-  if (HAL_FLASH_Lock() != HAL_OK) {
-    return HAL_ERROR;
-  }
   return st;
 }
 #endif /* BOOTLOADER_BUILD */
@@ -121,6 +138,41 @@ static uint32_t s_fw_image_crc;
 static uint32_t s_fw_received;
 static uint16_t s_fw_expect_seq;
 static uint32_t s_fw_crc; /* 流式 CRC32（IEEE，与上位机一致） */
+static uint32_t s_fw_crc32_tab[256];
+static uint8_t s_fw_crc32_tab_inited;
+static volatile uint32_t s_perf_frame_handle_us_max;
+
+static uint32_t perf_cycles_now(void)
+{
+  if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U) {
+    return 0U;
+  }
+  return DWT->CYCCNT;
+}
+
+static uint32_t perf_cycles_to_us(uint32_t cyc)
+{
+  if (SystemCoreClock == 0U) {
+    return 0U;
+  }
+  uint64_t us = ((uint64_t)cyc * 1000000ULL) / (uint64_t)SystemCoreClock;
+  return (uint32_t)us;
+}
+
+static void fw_crc32_table_init_once(void)
+{
+  if (s_fw_crc32_tab_inited != 0U) {
+    return;
+  }
+  for (uint32_t i = 0U; i < 256U; i++) {
+    uint32_t c = i;
+    for (uint32_t j = 0U; j < 8U; j++) {
+      c = (c >> 1U) ^ (0xEDB88320u & (uint32_t)-(int32_t)(c & 1u));
+    }
+    s_fw_crc32_tab[i] = c;
+  }
+  s_fw_crc32_tab_inited = 1U;
+}
 
 static void fw_crc_reset(void)
 {
@@ -129,11 +181,10 @@ static void fw_crc_reset(void)
 
 static void fw_crc_feed(const uint8_t *p, uint32_t n)
 {
+  fw_crc32_table_init_once();
   for (uint32_t i = 0U; i < n; i++) {
-    s_fw_crc ^= (uint32_t)p[i];
-    for (int j = 0; j < 8; j++) {
-      s_fw_crc = (s_fw_crc >> 1) ^ (0xEDB88320u & (uint32_t)-(int32_t)(s_fw_crc & 1u));
-    }
+    uint32_t idx = (s_fw_crc ^ (uint32_t)p[i]) & 0xFFU;
+    s_fw_crc = (s_fw_crc >> 8U) ^ s_fw_crc32_tab[idx];
   }
 }
 
@@ -199,10 +250,14 @@ static void handle_fw_start(const uint8_t *payload, uint16_t len)
                      ((uint32_t)payload[7] << 24U);
 #ifdef BOOTLOADER_BUILD
   if (total == 0U || total > APP_FLASH_SIZE) {
+    BootIapRequest_ReleaseSilenceJumpSuppress();
+    (void)bl_flash_close();
     reply_err(CMD_FW_START, ERR_BAD_LEN);
     return;
   }
   if (bl_erase_app() != HAL_OK) {
+    BootIapRequest_ReleaseSilenceJumpSuppress();
+    (void)bl_flash_close();
     reply_err(CMD_FW_START, ERR_FLASH);
     return;
   }
@@ -244,6 +299,8 @@ static void handle_fw_data(const uint8_t *payload, uint16_t len)
     return;
   }
   if (bl_wr_push(&payload[4], chunk) != HAL_OK) {
+    BootIapRequest_ReleaseSilenceJumpSuppress();
+    (void)bl_flash_close();
     reply_err(CMD_FW_DATA, ERR_FLASH);
     s_fw_st = FW_ST_IDLE;
     s_bl_iap_session = 0U;
@@ -273,11 +330,15 @@ static void handle_fw_commit(void)
     s_fw_st = FW_ST_IDLE;
 #ifdef BOOTLOADER_BUILD
     s_bl_iap_session = 0U;
+    BootIapRequest_ReleaseSilenceJumpSuppress();
+    (void)bl_flash_close();
 #endif
     return;
   }
 #ifdef BOOTLOADER_BUILD
   if (bl_wr_flush_ff() != HAL_OK) {
+    BootIapRequest_ReleaseSilenceJumpSuppress();
+    (void)bl_flash_close();
     reply_err(CMD_FW_COMMIT, ERR_FLASH);
     s_fw_st = FW_ST_IDLE;
     s_bl_iap_session = 0U;
@@ -299,6 +360,7 @@ static void handle_fw_commit(void)
   s_fw_st = FW_ST_IDLE;
 #ifdef BOOTLOADER_BUILD
   s_bl_iap_session = 0U;
+  (void)bl_flash_close();
   HAL_Delay(50);
   NVIC_SystemReset();
 #endif
@@ -309,10 +371,13 @@ static void handle_fw_abort(void)
   s_fw_st = FW_ST_IDLE;
 #ifdef BOOTLOADER_BUILD
   s_bl_iap_session = 0U;
+  BootIapRequest_ReleaseSilenceJumpSuppress();
+  (void)bl_flash_close();
 #endif
   reply_ok(CMD_FW_ABORT, NULL, 0U);
 }
 
+#ifndef BOOTLOADER_BUILD
 static uint8_t reg_err_to_proto(reg_err_t e)
 {
   switch (e) {
@@ -328,6 +393,7 @@ static uint8_t reg_err_to_proto(reg_err_t e)
       return ERR_BAD_LEN;
   }
 }
+#endif
 
 static void handle_reg_read(const uint8_t *payload, uint16_t len)
 {
@@ -424,6 +490,7 @@ static void handle_fault_clear(const uint8_t *payload, uint16_t len)
 
 void Protocol_HandleFrame(uint8_t cmd, const uint8_t *payload, uint16_t len)
 {
+  uint32_t t0 = perf_cycles_now();
   if ((cmd & CMD_RSP_OK_MASK) != 0U) {
     /* 忽略对端应答帧 */
     return;
@@ -471,6 +538,13 @@ void Protocol_HandleFrame(uint8_t cmd, const uint8_t *payload, uint16_t len)
     default:
       break;
   }
+  uint32_t t1 = perf_cycles_now();
+  if (t1 >= t0) {
+    uint32_t us = perf_cycles_to_us(t1 - t0);
+    if (us > s_perf_frame_handle_us_max) {
+      s_perf_frame_handle_us_max = us;
+    }
+  }
 }
 
 uint8_t Protocol_IsBootloaderIapSessionActive(void)
@@ -480,4 +554,9 @@ uint8_t Protocol_IsBootloaderIapSessionActive(void)
 #else
   return 0U;
 #endif
+}
+
+uint32_t Protocol_GetMaxFrameHandleUs(void)
+{
+  return s_perf_frame_handle_us_max;
 }

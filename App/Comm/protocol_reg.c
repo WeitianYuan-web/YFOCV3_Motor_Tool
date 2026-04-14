@@ -3,7 +3,11 @@
  * @brief   寄存器描述表、桩存储、模式/故障/访问校验
  */
 #include "protocol_reg.h"
+#include "boot_iap_request.h"
+#include "comm_task.h"
 #include "comm_config.h"
+#include "phy.h"
+#include "protocol.h"
 #include "transport.h"
 
 #include "stm32g4xx_hal.h"
@@ -29,6 +33,17 @@ static void desc_init(void)
   s_acc[REG_PROTO_VER_MIRROR] = REG_ACCESS_RO;
   s_acc[REG_UPTIME_MS] = REG_ACCESS_RO;
   s_acc[REG_COMM_RX_ERR] = REG_ACCESS_RO;
+  s_acc[REG_PERF_COMM_TICKS] = REG_ACCESS_RO;
+  s_acc[REG_PERF_UART_BYTES_TOTAL] = REG_ACCESS_RO;
+  s_acc[REG_PERF_RTT_BYTES_TOTAL] = REG_ACCESS_RO;
+  s_acc[REG_PERF_MAX_BYTES_PER_TICK] = REG_ACCESS_RO;
+  s_acc[REG_PERF_MAX_TICK_US] = REG_ACCESS_RO;
+  s_acc[REG_PERF_UART_RX_OVF] = REG_ACCESS_RO;
+  s_acc[REG_PERF_UART_TX_DROP] = REG_ACCESS_RO;
+  s_acc[REG_PERF_PROTO_MAX_US] = REG_ACCESS_RO;
+
+  s_acc[REG_SYS_BOOTLOADER_REQ] = REG_ACCESS_WO;
+  s_mm[REG_SYS_BOOTLOADER_REQ] = MODE_MASK_SAFE;
 
   s_acc[REG_OP_MODE] = REG_ACCESS_RW;
   s_mm[REG_OP_MODE] = MODE_MASK_SAFE | MODE_MASK_CALIB | MODE_MASK_CLOSED_LOOP | REG_MODE_BIT(OP_MODE_VOLTAGE_OPEN);
@@ -59,6 +74,19 @@ static void desc_init(void)
   s_mm[REG_VBUS_MAX_V] = MODE_MASK_CALIB | MODE_MASK_SAFE;
   s_acc[REG_VBUS_MIN_V] = REG_ACCESS_RW;
   s_mm[REG_VBUS_MIN_V] = MODE_MASK_CALIB | MODE_MASK_SAFE;
+
+  s_acc[REG_PID_SPEED_KP] = REG_ACCESS_RW;
+  s_mm[REG_PID_SPEED_KP] = MODE_MASK_PID_TUNING;
+  s_acc[REG_PID_SPEED_KI] = REG_ACCESS_RW;
+  s_mm[REG_PID_SPEED_KI] = MODE_MASK_PID_TUNING;
+  s_acc[REG_PID_SPEED_KD] = REG_ACCESS_RW;
+  s_mm[REG_PID_SPEED_KD] = MODE_MASK_PID_TUNING;
+  s_acc[REG_PID_POS_KP] = REG_ACCESS_RW;
+  s_mm[REG_PID_POS_KP] = MODE_MASK_PID_TUNING;
+  s_acc[REG_PID_POS_KI] = REG_ACCESS_RW;
+  s_mm[REG_PID_POS_KI] = MODE_MASK_PID_TUNING;
+  s_acc[REG_PID_POS_KD] = REG_ACCESS_RW;
+  s_mm[REG_PID_POS_KD] = MODE_MASK_PID_TUNING;
 
   s_acc[REG_FAULT_LIVE] = REG_ACCESS_RO;
   s_acc[REG_FAULT_LATCHED] = REG_ACCESS_RO;
@@ -158,6 +186,30 @@ reg_err_t Protocol_RegRead(uint16_t idx, uint32_t *out)
     case REG_COMM_RX_ERR:
       *out = Transport_GetRxErrorCount();
       break;
+    case REG_PERF_COMM_TICKS:
+      *out = CommTask_GetTickCount();
+      break;
+    case REG_PERF_UART_BYTES_TOTAL:
+      *out = CommTask_GetUartBytesTotal();
+      break;
+    case REG_PERF_RTT_BYTES_TOTAL:
+      *out = CommTask_GetRttBytesTotal();
+      break;
+    case REG_PERF_MAX_BYTES_PER_TICK:
+      *out = CommTask_GetMaxBytesPerTick();
+      break;
+    case REG_PERF_MAX_TICK_US:
+      *out = CommTask_GetMaxTickTimeUs();
+      break;
+    case REG_PERF_UART_RX_OVF:
+      *out = Phy_Uart_GetRxOverflowCount();
+      break;
+    case REG_PERF_UART_TX_DROP:
+      *out = Phy_Uart_GetTxDropCount();
+      break;
+    case REG_PERF_PROTO_MAX_US:
+      *out = Protocol_GetMaxFrameHandleUs();
+      break;
     case REG_STATUS_WORD:
       *out = compute_status_word();
       break;
@@ -191,6 +243,14 @@ reg_err_t Protocol_RegWrite(uint16_t idx, uint32_t val)
 
   if (idx == REG_OP_MODE) {
     s_reg[REG_OP_MODE] = val;
+    return REG_OK;
+  }
+
+  if (idx == REG_SYS_BOOTLOADER_REQ) {
+    if (val != BOOT_IAP_REG_ARM_KEY) {
+      return REG_ERR_RANGE;
+    }
+    BootIapRequest_ArmForResetAfterAck();
     return REG_OK;
   }
 

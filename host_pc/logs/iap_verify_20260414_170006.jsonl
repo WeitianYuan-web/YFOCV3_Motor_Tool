@@ -1,0 +1,1 @@
+{"ts": 1776157206.3670871, "name": "request_bootloader", "req_cmd": 49, "rsp_cmd": 241, "ok": false, "elapsed_ms": 3.556, "err_code": 4, "detail": "device err"}

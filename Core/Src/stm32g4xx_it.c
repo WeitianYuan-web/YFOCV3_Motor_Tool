@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "usart.h"
 #include "comm_task.h"
+#include "phy.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -217,10 +218,41 @@ void TIM6_DAC_IRQHandler(void)
 /* USER CODE BEGIN 1 */
 
 /**
- * @brief USART2 全局中断（UART 物理层 RX/TX）
+ * @brief USART2 全局中断——纯手动处理，不调 HAL_UART_IRQHandler。
+ *
+ * @details TX DMA 完成（TC）由 DMA1_Channel2_IRQHandler 负责，
+ *          与本 ISR 完全解耦，无需在此调用 HAL_UART_IRQHandler。
+ *
+ *          RX：用 while 循环把当前可用字节全部排空，避免 back-to-back 字节
+ *          之间产生 ORE（只要 ISR 速度跟上即可，170MHz >> 1Mbaud）。
+ *
+ *          错误标志（ORE/FE/NE/PE）：一次性清除并计数，不影响后续接收。
  */
 void USART2_IRQHandler(void)
 {
+  uint32_t isr = READ_REG(huart2.Instance->ISR);
+
+  /* 先排空所有已到达字节 */
+  while ((isr & USART_ISR_RXNE_RXFNE) != 0U) {
+    uint8_t b = (uint8_t)(READ_REG(huart2.Instance->RDR) & 0xFFU);
+    Phy_Uart_RxIsrByte(b);
+    isr = READ_REG(huart2.Instance->ISR);
+  }
+
+  /* 清除 RX 错误标志（ORE / FE / NE / PE）——先于 HAL 处理，避免 HAL 在 DMAR=0
+   * 条件下走非 DMA 错误路径时重复处理或打印多余日志。 */
+  if ((isr & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)) != 0U) {
+    if ((isr & USART_ISR_ORE) != 0U) {
+      Phy_Uart_RxIsrOre();
+    }
+    WRITE_REG(huart2.Instance->ICR,
+              USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF);
+  }
+
+  /* 将剩余标志（主要是 TC：DMA TX 移交 UART 移位寄存器后由 UART_DMATransmitCplt
+   * 使能 TCIE，再经此处触发 HAL_UART_TxCpltCallback，清除 gState=BUSY_TX）
+   * 交给 HAL 处理。此时 RXNE 已被我们清除，DMAR=0（不使用 HAL DMA RX），
+   * HAL 不会走 DMA 接收错误路径、不会禁用 RXNEIE。 */
   HAL_UART_IRQHandler(&huart2);
 }
 

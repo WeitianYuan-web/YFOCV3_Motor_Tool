@@ -1,0 +1,11 @@
+{"ts": 1776157123.6357474, "name": "set_mode_torque", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 3.026, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6390429, "name": "set_cw_enable", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.925, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6420765, "name": "set_iq_ref", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.729, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6441057, "name": "set_id_ref", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 1.777, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6476767, "name": "set_vel_ref", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 3.229, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6507306, "name": "set_mode_pos", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.806, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6538386, "name": "set_pos_ref", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.863, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.65717, "name": "set_pid_speed", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 3.078, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.660327, "name": "set_pid_pos", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.929, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6632652, "name": "set_mode_idle", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.715, "err_code": null, "detail": "len=0"}
+{"ts": 1776157123.6662195, "name": "set_cw_zero", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.716, "err_code": null, "detail": "len=0"}

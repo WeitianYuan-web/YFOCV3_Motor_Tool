@@ -13,6 +13,7 @@ import serial
 import serial.tools.list_ports
 
 import bx_frame
+import registers
 
 W, H = 720, 520
 BG = (28, 30, 34)
@@ -147,6 +148,14 @@ def main() -> None:
                 elif ev.key == pygame.K_F6 and ser and ser.is_open:
                     ser.write(bx_frame.build_fault_clear(0xFFFFFFFF))
                     add_log("TX FAULT_CLEAR all bits")
+                elif ev.key == pygame.K_F7 and ser and ser.is_open:
+                    ser.write(
+                        bx_frame.build_reg_write(
+                            registers.REG_SYS_BOOTLOADER_REQ,
+                            [registers.BOOT_IAP_REG_ARM_KEY],
+                        )
+                    )
+                    add_log("TX REG_WRITE 0x0004 → Bootloader（须 IDLE/OFF/FAULT，设备将复位）")
                 elif ev.key == pygame.K_f:
                     if not ser or not ser.is_open:
                         add_log("Connect first (F2)")
@@ -174,7 +183,7 @@ def main() -> None:
         screen.fill(BG)
         hints = [
             "Type port [Enter] | [F2] connect | [F3] disconnect | [P] ping | [S] status | [J] joint | [F] fw | [A] abort",
-            "[F4] REG mode/ctrl/status | [F5] REG faults | [F6] fault clear | [F1] ports | [Esc] quit",
+            "[F4] REG mode/ctrl/status | [F5] REG faults | [F6] fault clear | [F7] 请求进 Bootloader | [F1] ports | [Esc] quit",
             f"Port: {port_input}",
         ]
         y = 8

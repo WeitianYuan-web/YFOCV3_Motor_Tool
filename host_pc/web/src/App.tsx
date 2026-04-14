@@ -9,6 +9,7 @@ import {
 } from "react";
 import "./App.css";
 import type { ChartRow, ChartRowNorm } from "./chartTypes";
+import { ControlPanel } from "./components/ControlPanel";
 import { EventLog } from "./components/EventLog";
 import { MonitorPanel } from "./components/MonitorPanel";
 import { appendLog } from "./logStore";
@@ -21,6 +22,7 @@ import {
   buildGetStatus,
   buildPing,
   buildRegRead,
+  buildRegWrite,
   CMD_FW_ABORT,
   CMD_FW_COMMIT,
   CMD_FW_DATA,
@@ -28,13 +30,21 @@ import {
   CMD_GET_STATUS,
   CMD_PING,
   CMD_REG_READ,
+  CMD_REG_WRITE,
   crc32Ieee,
 } from "./protocol/bxiFrame";
 import { decodeRegReadPayload } from "./protocol/regCodec";
 import {
+  BOOT_IAP_REG_ARM_KEY,
+  CW_BIT_FAULT_RESET,
+  OP_MODE_IDLE,
+  REG_CONTROL_WORD,
   REG_DEVICE_ID,
-  REG_OP_MODE,
   REG_IQ_MEAS,
+  REG_OP_MODE,
+  REG_PID_POS_KP,
+  REG_PID_SPEED_KP,
+  REG_SYS_BOOTLOADER_REQ,
   SW_BIT_ENABLED,
   SW_BIT_FAULT,
   SW_BIT_READY,
@@ -47,6 +57,27 @@ const CHUNK_DEFAULT = 128;
 function formatHexU32(n: number): string {
   return "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
 }
+
+function floatToU32LE(x: number): number {
+  const b = new ArrayBuffer(4);
+  new DataView(b).setFloat32(0, x, true);
+  return new DataView(b).getUint32(0, true);
+}
+
+function u32ToFloatLE(u: number): number {
+  const b = new ArrayBuffer(4);
+  new DataView(b).setUint32(0, u >>> 0, true);
+  return new DataView(b).getFloat32(0, true);
+}
+
+const defaultPidLive = {
+  speedKp: 0,
+  speedKi: 0,
+  speedKd: 0,
+  posKp: 0,
+  posKi: 0,
+  posKd: 0,
+};
 
 function normalizeChartRows(chartData: ChartRow[]): ChartRowNorm[] {
   if (chartData.length === 0) {
@@ -68,7 +99,7 @@ export function App(): ReactElement {
 
   const [supported, setSupported] = useState(true);
   const [connected, setConnected] = useState(false);
-  const [baud, setBaud] = useState(115200);
+  const [baud, setBaud] = useState(1_000_000);
 
   const [monitorOn, setMonitorOn] = useState(false);
   const [intervalMs, setIntervalMs] = useState(100);
@@ -76,12 +107,15 @@ export function App(): ReactElement {
   const [live, setLive] = useState({
     uptime: 0,
     opMode: 0,
+    controlWord: 0,
     statusWord: 0,
     protoVer: 0,
+    pid: defaultPidLive,
   });
 
   const [fwProgress, setFwProgress] = useState(0);
   const [fwBusy, setFwBusy] = useState(false);
+  const [blReqBusy, setBlReqBusy] = useState(false);
 
   const chartDataNorm = useMemo(() => normalizeChartRows(chartData), [chartData]);
 
@@ -166,6 +200,7 @@ export function App(): ReactElement {
       const plM = await link.expectOk(CMD_REG_READ, buildRegRead(REG_OP_MODE, 3), 800);
       const decM = decodeRegReadPayload(plM);
       const opMode = decM.u32[0] ?? 0;
+      const controlWord = decM.u32[1] ?? 0;
       const statusWord = decM.u32[2] ?? 0;
 
       const plF = await link.expectOk(CMD_REG_READ, buildRegRead(REG_IQ_MEAS, 5), 800);
@@ -182,6 +217,7 @@ export function App(): ReactElement {
           protoVer,
           uptime,
           opMode,
+          controlWord,
           statusWord,
         }));
         setChartData((prev) => {
@@ -212,6 +248,96 @@ export function App(): ReactElement {
     };
   }, [connected, monitorOn, intervalMs, runMonitorTick]);
 
+  const refreshControlRegisters = useCallback(async () => {
+    const link = linkRef.current!;
+    if (!link.connected) {
+      return;
+    }
+    const pl = await link.expectOk(CMD_REG_READ, buildRegRead(REG_OP_MODE, 3), 2000);
+    const d = decodeRegReadPayload(pl);
+    let pid = defaultPidLive;
+    try {
+      const plPid = await link.expectOk(CMD_REG_READ, buildRegRead(REG_PID_SPEED_KP, 6), 2000);
+      const dp = decodeRegReadPayload(plPid);
+      const u = dp.u32;
+      pid = {
+        speedKp: u32ToFloatLE(u[0] ?? 0),
+        speedKi: u32ToFloatLE(u[1] ?? 0),
+        speedKd: u32ToFloatLE(u[2] ?? 0),
+        posKp: u32ToFloatLE(u[3] ?? 0),
+        posKi: u32ToFloatLE(u[4] ?? 0),
+        posKd: u32ToFloatLE(u[5] ?? 0),
+      };
+    } catch {
+      /* 无 PID 寄存器的旧固件 */
+    }
+    startTransition(() => {
+      setLive((s) => ({
+        ...s,
+        opMode: d.u32[0] ?? 0,
+        controlWord: d.u32[1] ?? 0,
+        statusWord: d.u32[2] ?? 0,
+        pid,
+      }));
+    });
+  }, []);
+
+  const onApplyOpMode = useCallback(async (mode: number) => {
+    const link = linkRef.current!;
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(REG_OP_MODE, [mode >>> 0]), 2000);
+    appendLog(`已写入 OP_MODE=${mode}`);
+  }, []);
+
+  const onApplyControlWord = useCallback(async (cw: number) => {
+    const link = linkRef.current!;
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(REG_CONTROL_WORD, [cw >>> 0]), 2000);
+    appendLog(`已写入 ControlWord=${formatHexU32(cw)}`);
+  }, []);
+
+  const onQuickIdle = useCallback(async () => {
+    const link = linkRef.current!;
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(REG_OP_MODE, [OP_MODE_IDLE]), 2000);
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(REG_CONTROL_WORD, [0]), 2000);
+    appendLog("已置 OP_MODE=IDLE 且 ControlWord=0");
+  }, []);
+
+  const onFaultReset = useCallback(async () => {
+    const link = linkRef.current!;
+    const pl = await link.expectOk(CMD_REG_READ, buildRegRead(REG_OP_MODE, 3), 2000);
+    const d = decodeRegReadPayload(pl);
+    const base = d.u32[1] ?? 0;
+    const cw = base | CW_BIT_FAULT_RESET;
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(REG_CONTROL_WORD, [cw]), 2000);
+    appendLog("已发送故障复位（ControlWord | FAULT_RESET）");
+  }, []);
+
+  const onApplyFloatReg = useCallback(async (reg: number, name: string, value: number) => {
+    const link = linkRef.current!;
+    const u = floatToU32LE(value);
+    await link.expectOk(CMD_REG_WRITE, buildRegWrite(reg, [u]), 2000);
+    appendLog(`已写入 ${name}=${value}（u32 ${formatHexU32(u)}）`);
+  }, []);
+
+  const onApplySpeedPid = useCallback(async (kp: number, ki: number, kd: number) => {
+    const link = linkRef.current!;
+    await link.expectOk(
+      CMD_REG_WRITE,
+      buildRegWrite(REG_PID_SPEED_KP, [floatToU32LE(kp), floatToU32LE(ki), floatToU32LE(kd)]),
+      2500,
+    );
+    appendLog(`已写入速度环 PID: Kp=${kp} Ki=${ki} Kd=${kd}`);
+  }, []);
+
+  const onApplyPosPid = useCallback(async (kp: number, ki: number, kd: number) => {
+    const link = linkRef.current!;
+    await link.expectOk(
+      CMD_REG_WRITE,
+      buildRegWrite(REG_PID_POS_KP, [floatToU32LE(kp), floatToU32LE(ki), floatToU32LE(kd)]),
+      2500,
+    );
+    appendLog(`已写入位置环 PID: Kp=${kp} Ki=${ki} Kd=${kd}`);
+  }, []);
+
   const onGetStatus = useCallback(async () => {
     const link = linkRef.current!;
     if (!link.connected) {
@@ -226,6 +352,35 @@ export function App(): ReactElement {
       );
     } catch (e) {
       appendLog(`GET_STATUS 失败: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+
+  const onRequestBootloader = useCallback(async () => {
+    const link = linkRef.current!;
+    if (!link.connected) {
+      return;
+    }
+    setBlReqBusy(true);
+    try {
+      await link.expectOk(
+        CMD_REG_WRITE,
+        buildRegWrite(REG_SYS_BOOTLOADER_REQ, [BOOT_IAP_REG_ARM_KEY]),
+        2500,
+      );
+      appendLog("已请求进入 Bootloader（REG 0x0004），设备将复位；请重新选择串口连接后再烧录。");
+      try {
+        await link.close();
+      } catch {
+        /* ignore */
+      }
+      setConnected(false);
+    } catch (e) {
+      appendLog(`请求 Bootloader 失败: ${e instanceof Error ? e.message : String(e)}`);
+      if (e instanceof ProtocolError && e.errCode !== undefined) {
+        appendLog(`协议错误码: 0x${e.errCode.toString(16)}（若为模式错误，请将 OP_MODE 置为 IDLE/OFF/FAULT）`);
+      }
+    } finally {
+      setBlReqBusy(false);
     }
   }, []);
 
@@ -363,9 +518,20 @@ export function App(): ReactElement {
         <section className="card">
           <h2>固件烧录（IAP）</h2>
           <p className="hint" style={{ marginTop: 0 }}>
-            需设备处于 <strong>Bootloader</strong> 且通过同一 RS485 链路通讯；协议与 <code>host_pc/iap_upload.py</code>{" "}
-            一致（FW_START / FW_DATA / FW_COMMIT）。
+            若设备已在 <strong>Bootloader</strong>，可直接选 bin 烧录。若正跑<strong>应用</strong>，请先点下方「请求进入
+            Bootloader」（须在 IDLE / OFF / FAULT），设备复位后<strong>重新连接串口</strong>再烧录。协议与{" "}
+            <code>host_pc/iap_upload.py</code> 一致；命令行可使用 <code>--from-app</code>。
           </p>
+          <div className="row" style={{ marginTop: "0.5rem", flexWrap: "wrap", gap: "0.5rem" }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              disabled={!connected || fwBusy || blReqBusy}
+              onClick={() => void onRequestBootloader()}
+            >
+              {blReqBusy ? "发送中…" : "请求进入 Bootloader"}
+            </button>
+          </div>
           <label className="btn-ghost" style={{ display: "inline-block", marginTop: "0.5rem" }}>
             <input
               type="file"
@@ -381,6 +547,21 @@ export function App(): ReactElement {
           </div>
         </section>
       </div>
+
+      <ControlPanel
+        connected={connected}
+        opMode={live.opMode}
+        controlWord={live.controlWord}
+        pidSnapshot={live.pid}
+        onApplyOpMode={onApplyOpMode}
+        onApplyControlWord={onApplyControlWord}
+        onQuickIdle={onQuickIdle}
+        onFaultReset={onFaultReset}
+        onRefresh={refreshControlRegisters}
+        onApplyFloatReg={onApplyFloatReg}
+        onApplySpeedPid={onApplySpeedPid}
+        onApplyPosPid={onApplyPosPid}
+      />
 
       <MonitorPanel
         connected={connected}

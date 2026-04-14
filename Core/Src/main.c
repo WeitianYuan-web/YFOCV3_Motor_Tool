@@ -35,7 +35,6 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -57,7 +56,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
 /* USER CODE END 0 */
 
 /**
@@ -94,6 +92,9 @@ int main(void)
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
   Comm_Init();
+  if (__get_PRIMASK() != 0U) {
+    __enable_irq();
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -103,6 +104,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    
   }
   /* USER CODE END 3 */
 }

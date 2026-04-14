@@ -34,34 +34,44 @@ static uint8_t s_payload[COMM_MAX_PAYLOAD];
 static uint8_t s_crc_lo_byte;
 static uint32_t s_rx_err;
 static uint16_t s_rx_crc;
+static uint16_t s_crc16_tab[256];
+static uint8_t s_crc16_tab_inited;
+
+static void crc16_table_init_once(void)
+{
+  if (s_crc16_tab_inited != 0U) {
+    return;
+  }
+  for (uint32_t i = 0U; i < 256U; i++) {
+    uint16_t c = (uint16_t)(i << 8U);
+    for (uint32_t j = 0U; j < 8U; j++) {
+      if ((c & 0x8000U) != 0U) {
+        c = (uint16_t)((c << 1U) ^ 0x1021U);
+      } else {
+        c = (uint16_t)(c << 1U);
+      }
+    }
+    s_crc16_tab[i] = c;
+  }
+  s_crc16_tab_inited = 1U;
+}
 
 static uint16_t crc16_ccitt_block(const uint8_t *data, uint32_t n)
 {
+  crc16_table_init_once();
   uint16_t crc = 0xFFFFU;
   for (uint32_t i = 0U; i < n; i++) {
-    crc ^= (uint16_t)data[i] << 8U;
-    for (int j = 0; j < 8; j++) {
-      if (crc & 0x8000U) {
-        crc = (uint16_t)((crc << 1) ^ 0x1021U);
-      } else {
-        crc <<= 1U;
-      }
-    }
+    uint8_t idx = (uint8_t)((crc >> 8U) ^ data[i]);
+    crc = (uint16_t)((crc << 8U) ^ s_crc16_tab[idx]);
   }
   return crc;
 }
 
 static uint16_t crc16_ccitt_byte(uint16_t crc, uint8_t b)
 {
-  crc ^= (uint16_t)b << 8U;
-  for (int j = 0; j < 8; j++) {
-    if (crc & 0x8000U) {
-      crc = (uint16_t)((crc << 1) ^ 0x1021U);
-    } else {
-      crc <<= 1U;
-    }
-  }
-  return crc;
+  crc16_table_init_once();
+  uint8_t idx = (uint8_t)((crc >> 8U) ^ b);
+  return (uint16_t)((crc << 8U) ^ s_crc16_tab[idx]);
 }
 
 static void parse_reset(void)

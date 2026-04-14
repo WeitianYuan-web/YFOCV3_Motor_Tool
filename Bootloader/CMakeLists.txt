@@ -60,6 +60,7 @@ set(BL_Application_Src
     ${BL_ROOT}/Core/Src/main.c
     ${BL_ROOT}/Core/Src/stm32g4xx_it.c
     ${BL_ROOT}/Core/Src/boot_jump.c
+    ${PARENT_ROOT}/Core/Src/boot_iap_request.c
     ${PARENT_ROOT}/Core/Src/gpio.c
     ${PARENT_ROOT}/Core/Src/usart.c
     ${PARENT_ROOT}/Core/Src/stm32g4xx_hal_msp.c

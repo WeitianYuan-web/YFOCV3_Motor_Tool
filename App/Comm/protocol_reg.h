@@ -51,11 +51,32 @@ typedef enum {
   (REG_MODE_BIT(OP_MODE_TORQUE) | REG_MODE_BIT(OP_MODE_SPEED) | REG_MODE_BIT(OP_MODE_POSITION))
 #define MODE_MASK_ALL 0xFFFFFFFFu
 
+/** @brief 速度环 / 位置环 PID 增益允许写入的运行模式（安全、标定、闭环） */
+#define MODE_MASK_PID_TUNING (MODE_MASK_SAFE | MODE_MASK_CALIB | MODE_MASK_CLOSED_LOOP)
+
 /* ---------- 0x0000 系统 ---------- */
 #define REG_DEVICE_ID 0x0000U
 #define REG_PROTO_VER_MIRROR 0x0001U
 #define REG_UPTIME_MS 0x0002U
 #define REG_COMM_RX_ERR 0x0003U
+/** @brief 只写：写入 BOOT_IAP_REG_ARM_KEY 后将在应答发出后复位并进入 Bootloader IAP */
+#define REG_SYS_BOOTLOADER_REQ 0x0004U
+/** @brief 通讯任务总 tick 计数（2kHz） */
+#define REG_PERF_COMM_TICKS 0x0005U
+/** @brief UART 字节累计处理量 */
+#define REG_PERF_UART_BYTES_TOTAL 0x0006U
+/** @brief RTT 字节累计处理量 */
+#define REG_PERF_RTT_BYTES_TOTAL 0x0007U
+/** @brief 单 tick 处理字节峰值（UART+RTT） */
+#define REG_PERF_MAX_BYTES_PER_TICK 0x0008U
+/** @brief CommTask 单 tick 执行时长峰值（微秒） */
+#define REG_PERF_MAX_TICK_US 0x0009U
+/** @brief UART RX 环形溢出计数 */
+#define REG_PERF_UART_RX_OVF 0x000AU
+/** @brief UART TX 入队失败计数（环满） */
+#define REG_PERF_UART_TX_DROP 0x000BU
+/** @brief 协议帧处理时长峰值（微秒） */
+#define REG_PERF_PROTO_MAX_US 0x000CU
 
 /* ---------- 0x0010 模式与控制字 ---------- */
 #define REG_OP_MODE 0x0010U
@@ -90,6 +111,16 @@ typedef enum {
 #define REG_I_MAX_A 0x0060U
 #define REG_VBUS_MAX_V 0x0061U
 #define REG_VBUS_MIN_V 0x0062U
+
+/* ---------- 0x0070 速度环 PID（float 位型，与 FOC 速度环实现对接） ---------- */
+#define REG_PID_SPEED_KP 0x0070U
+#define REG_PID_SPEED_KI 0x0071U
+#define REG_PID_SPEED_KD 0x0072U
+
+/* ---------- 0x0073 位置环 PID（float 位型，与 FOC 位置环实现对接） ---------- */
+#define REG_PID_POS_KP 0x0073U
+#define REG_PID_POS_KI 0x0074U
+#define REG_PID_POS_KD 0x0075U
 
 /* ---------- 0x0080 故障 ---------- */
 #define REG_FAULT_LIVE 0x0080U

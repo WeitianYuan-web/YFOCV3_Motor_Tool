@@ -36,6 +36,7 @@ void Protocol_HandleFrame(uint8_t cmd, const uint8_t *payload, uint16_t len);
  * @brief Bootloader 下：是否处于 IAP 会话（FW_START 已接受且未结束）；主程序固定为 0。
  */
 uint8_t Protocol_IsBootloaderIapSessionActive(void);
+uint32_t Protocol_GetMaxFrameHandleUs(void);
 
 #ifdef __cplusplus
 }

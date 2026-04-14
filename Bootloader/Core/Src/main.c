@@ -9,6 +9,7 @@
 #include "transport.h"
 #include "protocol.h"
 #include "boot_jump.h"
+#include "boot_iap_request.h"
 
 static void SystemClock_Config(void);
 
@@ -24,6 +25,8 @@ int main(void)
   Transport_Init();
   Phy_Uart_Init();
 
+  (void)BootIapRequest_ConsumeIfPending();
+
   uint32_t last_rx_ms = HAL_GetTick();
 
   for (;;) {
@@ -32,7 +35,8 @@ int main(void)
       Transport_RxFeedByte(b);
       last_rx_ms = HAL_GetTick();
     }
-    if ((Protocol_IsBootloaderIapSessionActive() == 0U) && (Boot_AppImageLooksValid() != 0)) {
+    if ((BootIapRequest_SilenceJumpSuppressed() == 0U) && (Protocol_IsBootloaderIapSessionActive() == 0U) &&
+        (Boot_AppImageLooksValid() != 0)) {
       if ((HAL_GetTick() - last_rx_ms) >= BOOT_SILENCE_JUMP_MS) {
         Boot_JumpToApplication();
       }

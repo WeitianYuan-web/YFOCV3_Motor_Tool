@@ -1,4 +1,0 @@
-C:/Users/33421/Documents/STM32CubeMX_PJ/BXI_Hand_Motor/Bootloader/build/Debug/CMakeFiles/STM32_Drivers.dir
-C:/Users/33421/Documents/STM32CubeMX_PJ/BXI_Hand_Motor/Bootloader/build/Debug/CMakeFiles/BXI_Hand_Motor_Bootloader.dir
-C:/Users/33421/Documents/STM32CubeMX_PJ/BXI_Hand_Motor/Bootloader/build/Debug/CMakeFiles/edit_cache.dir
-C:/Users/33421/Documents/STM32CubeMX_PJ/BXI_Hand_Motor/Bootloader/build/Debug/CMakeFiles/rebuild_cache.dir

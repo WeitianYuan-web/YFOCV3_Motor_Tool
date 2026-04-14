@@ -75,6 +75,32 @@
   letter-spacing: -0.01em;
 }
 
+/** 整行宽度的运行控制卡片，避免窄列撑破边框 */
+.control-panel-card {
+  margin-top: 1rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.control-panel-card .hint {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.control-panel-card .field input,
+.control-panel-card .field select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.control-panel-card .row {
+  min-width: 0;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -168,4 +194,85 @@
   font-family: var(--mono);
   font-size: 0.9rem;
   margin-top: 0.2rem;
+}
+
+.control-cw-block {
+  margin-top: 1rem;
+}
+
+.control-cw-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.45rem;
+}
+
+.control-cw-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  align-items: center;
+}
+
+.cw-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.control-pid-block {
+  margin-top: 0.5rem;
+}
+
+.control-pid-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+
+.control-pid-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem 0.65rem;
+  width: 100%;
+  max-width: min(36rem, 100%);
+}
+
+@media (max-width: 520px) {
+  .control-pid-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.control-setpoints-hd {
+  margin-top: 1.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.control-setpoints-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem 0.65rem;
+  align-items: end;
+  margin-top: 0.5rem;
+  width: 100%;
+  max-width: min(28rem, 100%);
+}
+
+.control-setpoints-grid .field {
+  min-width: 0;
+}
+
+.control-setpoints-grid .btn-ghost {
+  margin-bottom: 1px;
 }

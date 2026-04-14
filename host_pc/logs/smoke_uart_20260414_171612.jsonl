@@ -1,0 +1,5 @@
+{"ts": 1776158172.2706676, "name": "ping", "req_cmd": 1, "rsp_cmd": 129, "ok": true, "elapsed_ms": 3.21, "err_code": null, "detail": "len=4"}
+{"ts": 1776158172.2743645, "name": "get_status", "req_cmd": 2, "rsp_cmd": 130, "ok": true, "elapsed_ms": 3.209, "err_code": null, "detail": "len=8"}
+{"ts": 1776158172.2775738, "name": "reg_read_mode", "req_cmd": 48, "rsp_cmd": 176, "ok": true, "elapsed_ms": 2.968, "err_code": null, "detail": "len=14"}
+{"ts": 1776158172.2812517, "name": "fault_clear", "req_cmd": 50, "rsp_cmd": 178, "ok": true, "elapsed_ms": 3.471, "err_code": null, "detail": "len=4"}
+{"ts": 1776158172.2856278, "name": "reg_write_op_mode_idle", "req_cmd": 49, "rsp_cmd": 177, "ok": true, "elapsed_ms": 2.995, "err_code": null, "detail": "len=0"}

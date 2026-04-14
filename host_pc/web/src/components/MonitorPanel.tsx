@@ -24,6 +24,7 @@ export type MonitorPanelProps = {
   live: {
     uptime: number;
     opMode: number;
+    controlWord: number;
     statusWord: number;
     protoVer: number;
   };
@@ -110,6 +111,10 @@ function MonitorPanelInner({
         <div className="stat">
           <div className="k">OP_MODE</div>
           <div className="v">{OP_MODE_NAMES[live.opMode] ?? live.opMode}</div>
+        </div>
+        <div className="stat">
+          <div className="k">CONTROL_WORD</div>
+          <div className="v">{formatHexU32(live.controlWord)}</div>
         </div>
         <div className="stat">
           <div className="k">STATUS_WORD</div>
