@@ -14,7 +14,10 @@
 /* -------------------------------------------------------------------------
  * RX 软件环形缓冲（ISR 写，任务轮询读）
  * -------------------------------------------------------------------------*/
-static uint8_t           s_rx_ring[COMM_UART_RX_RING_SIZE];
+/** @brief RX 数据缓冲区：ISR（RXNE）写、CommTask 轮询读，必须声明 volatile
+ *         以防 -Os/-O2 将字节值缓存在寄存器中而不刷回内存，
+ *         导致 CommTask 读到优化前的旧数据。 */
+static volatile uint8_t  s_rx_ring[COMM_UART_RX_RING_SIZE];
 static volatile uint16_t s_rx_head;          /**< ISR 写指针 */
 static volatile uint16_t s_rx_tail;          /**< 任务读指针 */
 static volatile uint32_t s_rx_overflow_cnt;  /**< 环形缓冲满丢字节计数 */

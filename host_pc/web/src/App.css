@@ -126,7 +126,7 @@
 
 .chart-wrap {
   width: 100%;
-  height: 280px;
+  height: 340px; /* 增高以容纳 Brush 时间轴（原 280px） */
   margin-top: 0.5rem;
 }
 
@@ -275,4 +275,43 @@
 
 .control-setpoints-grid .btn-ghost {
   margin-bottom: 1px;
+}
+
+/* -----------------------------------------------------------------------
+   模式写入合法性警告
+   ----------------------------------------------------------------------- */
+
+/** @brief 写入按钮：当前模式不满足约束时显示琥珀色边框 */
+.btn-mode-warn {
+  border-color: rgba(230, 175, 60, 0.55) !important;
+  color: rgba(230, 175, 60, 0.9) !important;
+}
+
+.btn-mode-warn:hover:not(:disabled) {
+  background: rgba(230, 175, 60, 0.08) !important;
+}
+
+/** @brief 写入警告文本行（跨 grid 全宽） */
+.mode-warn-text {
+  grid-column: 1 / -1;
+  margin: -0.1rem 0 0.1rem;
+  font-size: 0.71rem;
+  color: rgba(220, 168, 55, 0.85);
+  line-height: 1.4;
+}
+
+/** @brief PID 标题旁内联警告（不占独立行） */
+.mode-warn-badge {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: rgba(220, 168, 55, 0.85);
+  vertical-align: middle;
+}
+
+/** @brief 设定值网格：允许警告文本行跨列 */
+.control-setpoints-grid .mode-warn-text {
+  grid-column: 1 / -1;
+  padding-left: 0.1rem;
 }
